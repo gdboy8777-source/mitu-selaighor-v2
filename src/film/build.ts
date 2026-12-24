@@ -21,7 +21,7 @@ const LOOK = (late: boolean): Record<string, any> => ({
   shiuli: { name: "শিউলি", top: late ? "#6fae83" : "#a9cfa6", topLight: late ? "#93c9a3" : "#c6e2c2", outfit: "saree", hair: "bun", wrinkles: false },
   mitu: { name: "মিতু", ribbon: "#d9503f", hair: "twin", hairColor: "#1f1722", top: "#f2c94c", bottom: "#d9708a", accent: "#fff3df" },
   jahanara: { name: "জাহানারা", top: "#e8e6e1", topLight: "#f4f2ee", wrinkles: true, outfit: "saree" },
-  kashem: { name: "কাশেম", top: late ? "#e9e4d2" : "#8a8f98", topLight: late ? "#f6f1e2" : "#aab0b8", gamchha: true },
+  kashem: { name: "কাশেম", top: late ? "#e9e4d2" : "#8a8f98", topLight: late ? "#f6f1e2" : "#aab0b8", gamchha: false },
   moyna: { name: "ময়না", top: late ? "#c9c2b0" : "#e0457b", topLight: late ? "#ddd6c4" : "#f06a9a", outfit: "saree" },
   rafi: { name: "রাফি", top: "#8d8aa0", topLight: "#aaa8bd" },
   salam: { name: "সালাম" }, rahima: { name: "রহিমা", top: "#7a5a3a", topLight: "#9a7852", outfit: "saree" },
@@ -68,12 +68,14 @@ const CLIPMAP: [RegExp, string][] = [
   [/ধান কাটে|ধান কাট/, "harvest_sickle"], [/লাঙল/, "plough_field"], [/কাঁথা টানে|গায়ে কাঁথা/, "tuck_in_blanket"], [/দুধ দোয়|দোহন|দোয়ান/, "cow_milk_squat"],
   [/থামায়|হাত তুলে থামা/, "stop_hand"], [/আঙুল তোলে|আঙুল তুলে|ধমক/, "scold_finger_wag"], [/কোমরে হাত/, "hands_on_hips"], [/হাই তুলে/, "yawn"], [/চোখ কচলায়/, "rub_eyes"],
   [/চোখের কোণ মোছে|কান্না|চোখ ছলছল|অশ্রু/, "wipe_tears"], [/কপাল টেপে/, "nervous_neck_rub"], [/ঘাড় চুলকায়|গলা চুলকায়/, "scratch_head"], [/কেঁপে|ভয়ে/, "fear_cower"],
-  [/সুপারি|কাটে/, "chop_veg"], [/মাপ|ফিতা হাতে/, "tailor_measure_tape"], [/খাতা|পড়ে|বই/, "read_book"], [/দৌড়|লাফ/, "joy_jump_cheer"], [/হাসে|হাসি/, "giggle_cover_mouth"],
+  [/সুপারি|কাটে/, "chop_veg"], [/মাপ|ফিতা হাতে/, "tailor_measure_tape"], [/খাতা|পড়ে|বই/, "read_book"], [/দৌড়/, "joy_jump_cheer"], [/হাসে|হাসি/, "giggle_cover_mouth"],
   [/ঘুমে পাশ|ঘুমন্ত|ঘুমের ভান/, "sleep_stand"], [/হাত নাড়ে|হাত বাড়ায়|অনুনয়/, "beg_please"], [/কাঁধ নেমে|চোখ নামায়|মুখ নিচু/, "deflate_sad"],
   [/ডালা|মাছ সাজা|মাছ বাছ/, "fish_seller_show_ilish"], [/সাহস|সোজা/, "pride_stand_tall"], [/ভাত মাখা/, "eat_rice"], [/পানি ঢেলে/, "pour_tea"], [/তেল/, "apply_oil"],
 ];
 const EMO: [RegExp, Emotion][] = [[/ঝট করে|ধপ করে|চিৎকার|আঙুল তোলে|হাত ছুড়ে|কড়া/, "angry"], [/কেঁপে|ভয়/, "fear"], [/অনুনয়|নরম|চিন্তিত/, "worried"], [/ছলছল|ভেঙে|কান্না|শুকনো/, "sad"], [/অবাক|বিষম|চোখ বড়/, "surprised"], [/হাসে|হাসি|খুশি/, "happy"], [/ক্লান্ত|হাই/, "tired"], [/ইতস্তত|কাঁপে/, "nervous"]];
 
+const IDLE = ["tuck_hair", "shy_foot_twist", "sigh_deep", "look_away", "fidget_hands", "listen_sway", "arms_fold_wait", "nod_agree", "hands_behind", "chin_stroke"].filter((c) => isClip(c));
+const SITE = /^(stir_pot|hang_laundry|cow_milk_squat|chop_veg|wash_clothes|cook_roti|sew_machine|water_plant|sweep_floor|hammer_nail|weigh_scale_dari)$/;
 const who0 = (b: Block) => { for (const [re, id] of NAMES) if (re.test(b.who.replace(/\(.*\)/, "")) && id !== "buyer") return id; return null; };
 const isNarr = (b: Block) => /ন্যারেশন/.test(b.who);
 const norm = (s: string) => s.replace(/[“”"….,।?!\s]/g, "");
@@ -124,6 +126,7 @@ function makeSeg(g: { code: number; b: number[] }, k: number, start: number, dur
   let T = 0;
   const wait = (frames: number): Action => ({ t: "wait", frames });
   let lastSpeaker: string | null = null;
+  let idleN = k * 3;
   g.b.forEach((bi, ix) => {
     const b = BLOCKS[bi]; const cs = CUES[bi] ?? [];
     const spk = who0(b); const narr = isNarr(b);
@@ -149,7 +152,7 @@ function makeSeg(g: { code: number; b: number[] }, k: number, start: number, dur
     if (!cs.length) {
       const nextStart = (() => { for (let j = ix + 1; j < g.b.length; j++) if (CUES[g.b[j]]?.length) return fr(CUES[g.b[j]][0].s) - start; return dur; })();
       const room = Math.max(0, nextStart - 12 - T);
-      const pa = acts.slice(0, 3).map((a) => ({ t: "act", who: a.who, kind: a.clip as never, dur: Math.max(24, Math.min(clipDur(a.clip), room)) }) as Action);
+      const pa = acts.filter((a) => !SITE.test(a.clip)).slice(0, 3).map((a) => ({ t: "act", who: a.who, kind: a.clip as never, dur: Math.max(24, Math.min(clipDur(a.clip), room)) }) as Action);
       if (pa.length && room > 30) { beats.push({ t: "par", actions: pa }); T += Math.max(...pa.map((p: any) => p.dur)); }
       return;
     }
@@ -165,10 +168,17 @@ function makeSeg(g: { code: number; b: number[] }, k: number, start: number, dur
       for (const a of acts.filter((x) => x.sIdx === si)) {
         if (busy.has(a.who) || (a.who === spk && !narr)) continue; busy.add(a.who);
         const room = Math.max(24, e - Math.max(T, s - 20) - 6);
-        const d = Math.min(clipDur(a.clip), room);
+        const site = SITE.test(a.clip);
+        const d = Math.min(clipDur(a.clip), site ? room - 100 : room);
+        if (d < (site ? 30 : 12)) continue;
         const startAt = Math.max(0, s - 20 - T);
         const act: Action = { t: "act", who: a.who, kind: a.clip as never, dur: d };
         par.push(startAt > 0 ? { t: "seq", actions: [wait(startAt), act] } : act);
+      }
+      if (par.length === 1 && e - s > 75) { // L2/L3: কোনো অ্যাকশন-সারি না থাকলে নীরব অভিনয় (একই ভঙ্গি পরপর নয়)
+        const who = narr || !spk ? "shiuli" : ids.find((x) => x !== spk && x !== "buyer") ?? ids[0];
+        const kind = IDLE[idleN++ % IDLE.length];
+        if (who && who !== spk) par.push({ t: "act", who, kind: kind as never, dur: Math.min(clipDur(kind), e - s - 8) });
       }
       beats.push(par.length > 1 ? { t: "par", actions: par } : par[0]);
       if (!narr && spk) lastSpeaker = spk;
@@ -176,7 +186,7 @@ function makeSeg(g: { code: number; b: number[] }, k: number, start: number, dur
     });
   });
   beats.push(wait(20));
-  const story = { key, title: `S${g.code}`, en: `scene ${g.code}`, scene: cfg.scene, logline: blocks.map((b) => b.audio).join(" ").slice(0, 80), roles, beats, fauna: "none" } as unknown as Story;
+  const story = { key, title: `S${g.code}`, en: `scene ${g.code}`, scene: cfg.scene, logline: blocks.map((b) => b.audio).join(" ").slice(0, 80), roles, beats, fauna: g.code >= 24 && cfg.scene === "courtyard" ? "rich" : "none" } as unknown as Story;
   STORY_BY_KEY[key] = story;
   return { key, story, env: cfg.env, start, dur, audio: { cues, durationFrames: dur }, code: g.code, blocks: [g.b[0], g.b[g.b.length - 1]], ids };
 }
