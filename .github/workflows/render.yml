@@ -38,6 +38,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: parts, pattern: "part-*", merge-multiple: true }
+      # ubuntu-latest runner does NOT ship ffmpeg/ffprobe -> final died with exit 127.
+      - name: install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          command -v ffmpeg && ffmpeg -version | head -1
+          command -v ffprobe && ffprobe -version | head -1
       - name: concat in order + mux original audio once
         run: |
           ls parts | sort > list.txt; wc -l list.txt

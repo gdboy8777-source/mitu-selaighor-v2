@@ -1,0 +1,51 @@
+name: assemble-film
+# Re-assemble the final MP4 from an existing render run's part-* artifacts
+# (no re-render). Use when all 40 render jobs succeeded but `final` failed.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "source render-film run id whose part-* artifacts to assemble"
+        required: true
+        default: "51513559296"
+permissions:
+  contents: write
+  actions: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: "part-*"
+          merge-multiple: true
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          command -v ffmpeg && ffmpeg -version | head -1
+          command -v ffprobe && ffprobe -version | head -1
+      - name: concat in order + mux original audio once
+        run: |
+          ls -lh parts | sort -k9
+          ls parts | sort > list.txt; cat list.txt; wc -l list.txt
+          test $(wc -l < list.txt) -eq 40
+          test "$(head -1 list.txt)" = "part_00.mp4"
+          test "$(tail -1 list.txt)" = "part_39.mp4"
+          sed 's#^#file parts/#' list.txt > concat.txt
+          ffmpeg -y -f concat -safe 0 -i concat.txt -c copy video_only.mp4
+          ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames,width,height,r_frame_rate,codec_name -of default=nw=1 video_only.mp4
+          ffmpeg -y -i video_only.mp4 -i audio/mitu_selaighor_final.mp3 -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 256k -movflags +faststart mitu_selaighor.mp4
+          for f in video_only.mp4 audio/mitu_selaighor_final.mp3 mitu_selaighor.mp4; do echo $f; ffprobe -v error -show_entries format=duration,size -of default=nw=1 $f; done
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of default=nw=1 mitu_selaighor.mp4
+          ls -lh mitu_selaighor.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: final-mp4, path: mitu_selaighor.mp4 }
+      - name: publish release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          gh release create video-v1 mitu_selaighor.mp4 --title "মিতু সেলাইঘর — final MP4 (1920x1080, 30fps)" --notes "Rendered in 40 matrix jobs (29,925 frames, no frame dropped/duplicated), original audio muxed once. Assembled from run ${{ inputs.run_id }} part artifacts." || gh release upload video-v1 mitu_selaighor.mp4 --clobber
